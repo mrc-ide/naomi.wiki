@@ -99,4 +99,7 @@ When there are many debugs coming in it can be a bit tricky to keep track of wha
 
 # prerun
 
-naomi has a way to precompute a 
+naomi has a way to import prerun model results for a user. The way this works is
+1. Run a model locally using `naomi::hintr_run_model` and save output into some dir e.g. `mydir`. All data from the dir will be copied to the server so don't save it to a dir with loads of crap in it.
+1. Push a prerun to the server using `hintr::prerun_push("mydir", "model_output.rds")`. This must be run on a machine on the network and a machine authorised to ssh as the `incoming` user on `naomi.dide.ic.ac.uk`. Make a note of the hash that is returned, you will need to know this if we want to remove the prerun data. This saves a file into the docker volume with name as a `digest::digest` built from a table of input filenames and their hashes
+1. When a user runs a model via the web app, if they upload input files with the same names and same hash then when we run the model it checks the digest of their inputs and if they match an existing one in the prerun then it will immediately return the prerun results to the user
