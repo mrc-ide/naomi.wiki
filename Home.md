@@ -100,6 +100,67 @@ When there are many debugs coming in it can be a bit tricky to keep track of wha
 # prerun
 
 naomi has a way to import prerun model results for a user. The way this works is
-1. Run a model locally using `naomi::hintr_run_model` and save output into some dir e.g. `mydir`. All data from the dir will be copied to the server so don't save it to a dir with loads of crap in it.
-1. Push a prerun to the server using `hintr::prerun_push("mydir", "model_output.rds")`. This must be run on a machine on the network and a machine authorised to ssh as the `incoming` user on `naomi.dide.ic.ac.uk`. Make a note of the hash that is returned, you will need to know this if we want to remove the prerun data. This saves a file into the docker volume with name as a `digest::digest` built from a table of input filenames and their hashes
-1. When a user runs a model via the web app, if they upload input files with the same names and same hash then when we run the model it checks the digest of their inputs and if they match an existing one in the prerun then it will immediately return the prerun results to the user
+1. Start a project on the destination web app and upload all the input files. (This is a temporary measure, ideally this is not needed but hint maintains a list of known files in the database, so any files must be known by hint or will return errors)
+1. Run and calibrate a model locally using `naomi::hintr_run_model` and `naomi::hintr_calibrate`
+1. Push a prerun to the server using `hintr::hintr_submit_prerun`. This must be run on a machine on the DIDE network or on the VPN. This will create an output zip which can then be uploaded into the web app or uploaded onto the ADR and can be used to recover a project.
+
+Example
+```
+data <- list(shape = "~/projects/hintr/tests/testthat/testdata/malawi.geojson",
+             pjnz = "~/projects/hintr/tests/testthat/testdata/Malawi2019.PJNZ",
+             art_number = "~/projects/hintr/tests/testthat/testdata/programme.csv",
+             population = "~/projects/hintr/tests/testthat/testdata/population.csv",
+             survey = "~/projects/hintr/tests/testthat/testdata/survey.csv",
+             anc_testing = "~/projects/hintr/tests/testthat/testdata/anc.csv")
+options <- list(
+    area_scope = "MWI",
+    area_level = 4,
+    calendar_quarter_t1 = "CY2016Q1",
+    calendar_quarter_t2 = "CY2018Q3",
+    calendar_quarter_t3 = "CY2019Q2",
+    survey_prevalence = c("DEMO2016PHIA", "DEMO2015DHS"),
+    survey_art_coverage = "DEMO2016PHIA",
+    survey_recently_infected = "DEMO2016PHIA",
+    include_art_t1 = "true",
+    include_art_t2 = "true",
+    anc_clients_year2 = 2018,
+    anc_clients_year2_num_months = "9",
+    anc_prevalence_year1 = 2016,
+    anc_prevalence_year2 = 2018,
+    anc_art_coverage_year1 = 2016,
+    anc_art_coverage_year2 = 2018,
+    spectrum_population_calibration = "none",
+    spectrum_plhiv_calibration_level = "none",
+    spectrum_plhiv_calibration_strat = "sex_age_coarse",
+    spectrum_artnum_calibration_level = "none",
+    spectrum_artnum_calibration_strat = "sex_age_coarse",
+    spectrum_infections_calibration_level = "none",
+    spectrum_infections_calibration_strat = "sex_age_coarse",
+    spectrum_aware_calibration_level = "none",
+    spectrum_aware_calibration_strat = "sex_age_coarse",
+    calibrate_method = "logistic",
+    artattend_log_gamma_offset = -4,
+    artattend = "false",
+    output_aware_plhiv = "true",
+    rng_seed = 17,
+    no_of_samples = 500,
+    max_iter = 250)
+model_output <- naomi::hintr_run_model(data, options)
+
+calibration_options <- list(
+  spectrum_plhiv_calibration_level = "subnational",
+  spectrum_plhiv_calibration_strat = "sex_age_group",
+  spectrum_artnum_calibration_level = "subnational",
+  spectrum_artnum_calibration_strat = "sex_age_coarse",
+  spectrum_aware_calibration_level = "national",
+  spectrum_aware_calibration_strat = "age_coarse",
+  spectrum_infections_calibration_level = "none",
+  spectrum_infections_calibration_strat = "age_coarse",
+  calibrate_method = "logistic"
+)
+calibrate_output <- naomi::hintr_calibrate(model_output, calibration_options)
+
+names(data)[names(data) == "anc_testing"] <- "anc"
+names(data)[names(data) == "art_number"] <- "programme"
+hintr_submit_prerun(data, model_output, calibrate_output, server = "http://naomi-staging.dide.ic.ac.uk")
+```
